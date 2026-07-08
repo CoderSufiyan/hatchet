@@ -19,6 +19,7 @@ var (
 	tokenTenantIdStr string
 	tokenName        string
 	expiresIn        time.Duration
+	tokenServerURL   string
 )
 
 var tokenCmd = &cobra.Command{
@@ -65,6 +66,13 @@ func init() {
 		"Expiration duration for the API token",
 	)
 
+	tokenCreateAPICmd.PersistentFlags().StringVar(
+		&tokenServerURL,
+		"server-url",
+		"",
+		"the server URL to embed in the token",
+	)
+
 }
 
 func runCreateAPIToken(expiresIn time.Duration) error {
@@ -77,6 +85,10 @@ func runCreateAPIToken(expiresIn time.Duration) error {
 
 		// disable security checks since we're not running the server
 		scf.SecurityCheck.Enabled = false
+
+		if tokenServerURL != "" {
+			scf.Runtime.ServerURL = tokenServerURL
+		}
 	})
 
 	if err != nil {

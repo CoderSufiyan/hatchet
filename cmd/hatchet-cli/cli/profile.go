@@ -82,12 +82,13 @@ var profileAddCmd = &cobra.Command{
 		name, _ := cmd.Flags().GetString("name")
 		token, _ := cmd.Flags().GetString("token")
 		tlsStrategy, _ := cmd.Flags().GetString("tls-strategy")
+		serverURLOverride, _ := cmd.Flags().GetString("server-url")
 
 		if token == "" {
 			token = getApiTokenForm()
 		}
 
-		profile, err := getProfileFromToken(cmd, token, name, tlsStrategy)
+		profile, err := getProfileFromToken(cmd, token, name, tlsStrategy, serverURLOverride)
 
 		if err != nil {
 			cli.Logger.Fatalf("could not get profile from token: %v", err)
@@ -227,7 +228,7 @@ var profileUpdateCmd = &cobra.Command{
 			token = getApiTokenForm()
 		}
 
-		profile, err := getProfileFromToken(cmd, token, name, tlsStrategy)
+		profile, err := getProfileFromToken(cmd, token, name, tlsStrategy, "")
 
 		if err != nil {
 			cli.Logger.Fatalf("could not get profile from token: %v", err)
@@ -314,6 +315,7 @@ func init() {
 	// Add flags to profile add command
 	profileAddCmd.Flags().StringP("token", "t", "", "Authentication token (prompted if not provided)")
 	profileAddCmd.Flags().StringP("name", "n", "", "Name of the profile (defaults to tenant name)")
+	profileAddCmd.Flags().String("server-url", "", "Override the server URL extracted from the token")
 
 	// Add flags to profile remove command
 	profileRemoveCmd.Flags().StringP("name", "n", "", "Name of the profile to remove (prompted if not provided)")
@@ -404,7 +406,7 @@ func addProfileFromToken(cmd *cobra.Command) (string, error) {
 	}
 
 	// Get profile details from token
-	profile, err := getProfileFromToken(cmd, token, "", "")
+	profile, err := getProfileFromToken(cmd, token, "", "", "")
 	if err != nil {
 		return "", fmt.Errorf("could not get profile from token: %w", err)
 	}
@@ -439,7 +441,7 @@ func addProfileFromToken(cmd *cobra.Command) (string, error) {
 	return name, nil
 }
 
-func getProfileFromToken(cmd *cobra.Command, token, nameOverride, tlsOverride string) (*cliconfig.Profile, error) {
+func getProfileFromToken(cmd *cobra.Command, token, nameOverride, tlsOverride, serverURLOverride string) (*cliconfig.Profile, error) {
 	name := nameOverride
 	parsedTokenConf, err := loaderutils.GetConfFromJWT(token)
 
@@ -447,9 +449,21 @@ func getProfileFromToken(cmd *cobra.Command, token, nameOverride, tlsOverride st
 		cli.Logger.Fatalf("invalid token provided: %v", err)
 	}
 
+	serverURL := parsedTokenConf.ServerURL
+	if serverURLOverride != "" {
+		serverURL = serverURLOverride
+	}
+
 	// make sure client can connect with token
 	nopLogger := zerolog.Nop()
-	client, err := client.New(client.WithToken(token), client.WithLogger(&nopLogger)) // TODO: improve logging here
+	var clientOpts []client.ClientOpt
+	clientOpts = append(clientOpts, client.WithToken(token), client.WithLogger(&nopLogger))
+
+	if serverURLOverride != "" {
+		clientOpts = append(clientOpts, client.WithServerURL(serverURLOverride))
+	}
+
+	client, err := client.New(clientOpts...) // TODO: improve logging here
 
 	if err != nil {
 		cli.Logger.Fatalf("could not create client with provided token: %v", err)
@@ -460,9 +474,9 @@ func getProfileFromToken(cmd *cobra.Command, token, nameOverride, tlsOverride st
 	if err != nil {
 		cli.Logger.Fatalf("could not connect to Hatchet server with provided token: %v", err)
 	} else if tenant.JSON200 == nil {
-		cli.Logger.Warnf("got a %d response from Hatchet server running at %s", tenant.StatusCode(), parsedTokenConf.ServerURL)
+		cli.Logger.Warnf("got a %d response from Hatchet server running at %s", tenant.StatusCode(), serverURL)
 		cli.Logger.Warnf("response body: %s", string(tenant.Body))
-		cli.Logger.Fatalf("could not connect to Hatchet server with provided token: invalid response. Ensure the Hatchet server is running at %s", parsedTokenConf.ServerURL)
+		cli.Logger.Fatalf("could not connect to Hatchet server with provided token: invalid response. Ensure the Hatchet server is running at %s", serverURL)
 	}
 
 	if name == "" {
@@ -481,7 +495,7 @@ func getProfileFromToken(cmd *cobra.Command, token, nameOverride, tlsOverride st
 		TenantId:     client.TenantId(),
 		Name:         name,
 		Token:        token,
-		ApiServerURL: parsedTokenConf.ServerURL,
+		ApiServerURL: serverURL,
 		GrpcHostPort: parsedTokenConf.GrpcBroadcastAddress,
 		ExpiresAt:    parsedTokenConf.ExpiresAt,
 		TLSStrategy:  tlsStrategy,

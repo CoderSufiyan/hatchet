@@ -190,6 +190,13 @@ func WithHostPort(host string, port int) ClientOpt {
 	}
 }
 
+// WithServerURL overrides the server URL extracted from the token.
+func WithServerURL(serverURL string) ClientOpt {
+	return func(opts *ClientOpts) {
+		opts.serverURL = serverURL
+	}
+}
+
 // Deprecated: WithToken is an internal function used by the new Go SDK.
 // Use the new Go SDK at github.com/hatchet-dev/hatchet/sdks/go instead of calling this directly. Migration guide: https://docs.hatchet.run/home/migration-guide-go
 func WithToken(token string) ClientOpt {

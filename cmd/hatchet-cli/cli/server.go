@@ -153,7 +153,7 @@ func startLocalServer(cmd *cobra.Command, profileName string, opts ...docker.Hat
 	}
 
 	// Create profile from the token
-	profile, err := getProfileFromToken(cmd, token, profileName, "none")
+	profile, err := getProfileFromToken(cmd, token, profileName, "none", "")
 	if err != nil {
 		return nil, fmt.Errorf("could not get profile from token: %w", err)
 	}
